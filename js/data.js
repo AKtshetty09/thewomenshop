@@ -280,6 +280,26 @@
   const CACHE_MS = 2 * 60 * 1000;
   const loaders = {};
 
+  // Google Sheets first. If it fails or takes over 8 seconds, the copy saved with the website
+  // (data/*.csv, made every hour by scripts/build_pages.py) is used instead.
+  function getCsv(name, url, parse) {
+    const read = async (from, options) => {
+      const r = await fetch(from, options);
+      if (!r.ok) throw new Error(`${name} not reachable`);
+      const data = parse(parseCSV(await r.text()));
+      if (name === "products" && !data.length) throw new Error("no products in the answer");
+      return data;
+    };
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 8000);
+    return read(url, { signal: stop.signal })
+      .catch((err) => {
+        console.warn(`Google Sheets didn't answer (${name}), using the saved copy.`, err);
+        return read(`/data/${name}.csv`);
+      })
+      .finally(() => clearTimeout(timer));
+  }
+
   // url → parsed data; cached for 2 minutes per browser tab
   function loadCsv(name, url, parse, fallback) {
     if (loaders[name]) return loaders[name];
@@ -290,13 +310,10 @@
       if (cached && Date.now() - cached.time < CACHE_MS) return (loaders[name] = Promise.resolve(cached.data));
     } catch (e) { /* ignore broken cache */ }
 
-    loaders[name] = fetch(url)
-      .then((r) => { if (!r.ok) throw new Error(`${name} not reachable`); return r.text(); })
-      .then((text) => {
-        const data = parse(parseCSV(text));
-        sessionStorage.setItem(key, JSON.stringify({ time: Date.now(), data }));
-        return data;
-      });
+    loaders[name] = getCsv(name, url, parse).then((data) => {
+      try { sessionStorage.setItem(key, JSON.stringify({ time: Date.now(), data })); } catch (e) { /* storage full or off */ }
+      return data;
+    });
     return loaders[name];
   }
 

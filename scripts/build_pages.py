@@ -5,15 +5,18 @@ Each page is product.html with the product's own title, photo and price in the l
 tags, so WhatsApp, Instagram, Facebook and Google show the product (in that colour), not just the logo.
 
 Run by .github/workflows/deploy.yml:  python3 scripts/build_pages.py _site
-If the sheet can't be read, the site is still published, just without new product pages.
+It also saves a copy of the products, settings and approved reviews in data/, which the website uses
+when Google Sheets is slow or down (see getCsv in js/data.js). Hidden products, reviews that aren't
+approved, and order IDs are left out of the copy.
+
+If a sheet can't be read, the copy from the live website is used, so product pages don't disappear.
 """
-import csv, html, io, json, os, re, sys, urllib.parse, urllib.request
+import csv, html, io, json, os, re, sys, time, urllib.parse, urllib.request
 
 SITE = sys.argv[1] if len(sys.argv) > 1 else "_site"
 config = open(os.path.join(SITE, "js", "config.js"), encoding="utf-8").read()
 DOMAIN = re.search(r'domain:\s*"([^"]+)"', config).group(1)
 SHOP = re.search(r'name:\s*"([^"]+)"', config).group(1)
-SHEET = re.search(r'sheetCsvUrl:\s*"([^"]*)"', config).group(1)
 BASE = f"https://{DOMAIN}"
 
 
@@ -43,12 +46,64 @@ def money(n):
     return "₹" + whole + ("" if n == int(n) else f"{n:.2f}"[-3:])
 
 
-def load_products():
+def key_of(h):
+    return re.sub(r"\s+", "_", h.strip().lower())
+
+
+def read_csv(url, must_have):
+    with urllib.request.urlopen(url, timeout=30) as r:
+        rows = list(csv.reader(io.StringIO(r.read().decode("utf-8-sig"))))
+    if not rows or must_have not in [key_of(h) for h in rows[0]]:
+        raise ValueError("the answer isn't the expected sheet")
+    return rows
+
+
+def load_rows(name, setting, must_have):
+    """Rows of a published sheet: two tries, then the copy on the live website."""
+    m = re.search(setting + r':\s*"([^"]+)"', config)
+    if not m:
+        return None
+    for source in (m.group(1), m.group(1), f"{BASE}/data/{name}.csv"):
+        try:
+            return read_csv(source, must_have)
+        except Exception as err:
+            print(f"WARNING: could not read {name} from {urllib.parse.urlsplit(source).netloc} ({err})")
+            time.sleep(3)
+    return None
+
+
+def public_products(rows):
+    """Without hidden products and hidden colours."""
+    head = [key_of(h) for h in rows[0]]
+    cell = lambda r, k: next((v.strip() for h, v in zip(head, r) if h == k and v.strip()), "")
+    hidden = lambda r: bool(re.fullmatch(r"hide|hidden|draft", cell(r, "in_stock").lower()))
+    designs = {}
+    for r in rows[1:]:
+        if cell(r, "id"):
+            designs.setdefault(cell(r, "id"), []).append(r)
+    gone = {pid for pid, rs in designs.items() if hidden(next((r for r in rs if cell(r, "name")), rs[0]))}
+    return [rows[0]] + [r for r in rows[1:] if cell(r, "id") and cell(r, "id") not in gone and not hidden(r)]
+
+
+def public_reviews(rows):
+    """Approved reviews only, and only the columns the website shows (no order IDs)."""
+    head = [key_of(h) for h in rows[0]]
+    keep = [i for i, h in enumerate(head) if h in ("name", "city", "rating", "review", "reiew", "product", "photo", "show")]
+    show = head.index("show")
+    ok = [r for r in rows[1:] if len(r) > show and re.fullmatch(r"yes|y|true|1", r[show].strip().lower())]
+    return [[r[i] if i < len(r) else "" for i in keep] for r in [rows[0]] + ok]
+
+
+def save_copy(name, rows):
+    os.makedirs(os.path.join(SITE, "data"), exist_ok=True)
+    with open(os.path.join(SITE, "data", f"{name}.csv"), "w", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerows(rows)
+
+
+def load_products(rows):
     """Rows with the same id are one design; each row is a colour (or a list of colours
     sharing the same photos). Mirrors rowsToProducts in js/data.js."""
-    with urllib.request.urlopen(SHEET, timeout=30) as r:
-        rows = list(csv.reader(io.StringIO(r.read().decode("utf-8"))))
-    head = [re.sub(r"\s+", "_", h.strip().lower()) for h in rows[0]]
+    head = [key_of(h) for h in rows[0]]
     designs = {}
     for row in rows[1:]:
         cells = [(head[i] if i < len(head) else "", (v or "").strip()) for i, v in enumerate(row)]
@@ -138,11 +193,18 @@ def write_sitemap(products):
 
 
 def main():
-    try:
-        products = load_products()
-    except Exception as err:  # sheet unreachable: publish the site anyway
-        print(f"WARNING: could not read the product sheet ({err}); product pages not updated")
+    settings = load_rows("settings", "settingsCsvUrl", "setting")
+    if settings:
+        save_copy("settings", settings)
+    reviews = load_rows("reviews", "reviewsCsvUrl", "show")
+    if reviews:
+        save_copy("reviews", public_reviews(reviews))
+    rows = load_rows("products", "sheetCsvUrl", "id")
+    if not rows:  # publish the site anyway
+        print("WARNING: no product sheet and no saved copy; product pages not updated")
         return
+    save_copy("products", public_products(rows))
+    products = load_products(rows)
     template = open(os.path.join(SITE, "product.html"), encoding="utf-8").read()
     os.makedirs(os.path.join(SITE, "p"), exist_ok=True)
 

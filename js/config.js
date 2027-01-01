@@ -28,13 +28,8 @@ window.SHOP_CONFIG = {
     upiName: "POKALA KAVYA",
     // One-tap PhonePe / Google Pay / Paytm buttons. UPI apps block these for personal UPI IDs,
     // so keep false until you use a business (merchant) UPI ID from PhonePe Business etc.
-    appButtons: false,
-    bank: {
-      holder: "Pokala Kavya",
-      name: "Union Bank of India",
-      account: "330702010167405",
-      ifsc: "UBIN0533076"
-    }
+    // Bank account details are not kept here on purpose: this file is public. Send them on WhatsApp if a customer asks.
+    appButtons: false
   },
 
   // Shown in the bag and on every product page
