@@ -45,7 +45,6 @@
         ${APPS.map((a) => `<a class="pay-app ${a.cls}" href="${esc(appLink(a))}">${a.name}</a>`).join("")}
         <a class="pay-app app-other" href="${esc(upi)}">Other UPI app</a>
       </div>` : "";
-  const b = P.bank;
   const amt = amount % 1 ? amount.toFixed(2) : String(amount);
 
   box.innerHTML = `
@@ -85,18 +84,6 @@
         </div>
       </div>
 
-      ${b && b.account ? `
-      <details class="pay-bank">
-        <summary>Pay by bank transfer (NEFT / IMPS) instead</summary>
-        <div class="pay-rows">
-          <div class="pay-row"><span>Account name</span><strong>${esc(b.holder)}</strong></div>
-          <div class="pay-row"><span>Account no.</span><strong>${esc(b.account)}</strong><button data-copy="${esc(b.account)}">Copy</button></div>
-          <div class="pay-row"><span>IFSC</span><strong>${esc(b.ifsc)}</strong><button data-copy="${esc(b.ifsc)}">Copy</button></div>
-          <div class="pay-row"><span>Bank</span><strong>${esc(b.name)}</strong></div>
-        </div>
-        <p class="muted small">Please write <strong>${esc(order)}</strong> in the transfer remarks.</p>
-      </details>` : ""}
-
       <div class="pay-after">
         <h4>After paying</h4>
         <p>Send us the payment screenshot on WhatsApp. We'll confirm and share your dispatch details.</p>
@@ -131,7 +118,7 @@
   box.addEventListener("click", async (e) => {
     const c = e.target.closest("[data-copy]");
     if (!c) return;
-    window.TWS.track("pay-copy", { what: c.dataset.copy === P.upiId ? "upi-id" : c.dataset.copy.startsWith("Order") ? "note" : /^\d+(\.\d+)?$/.test(c.dataset.copy) ? "amount" : "bank" });
+    window.TWS.track("pay-copy", { what: c.dataset.copy === P.upiId ? "upi-id" : c.dataset.copy.startsWith("Order") ? "note" : "amount" });
     try { await navigator.clipboard.writeText(c.dataset.copy); toast(`Copied: ${c.dataset.copy}`); }
     catch (x) { toast(c.dataset.copy); }
   });
