@@ -91,11 +91,10 @@
   };
   window.sortSizes = (arr) => arr.slice().sort((a, b) => sizeRank(a) - sizeRank(b));
 
-  // The shop's "Recommended" order. Once the owner arranges products in the admin ("Website order"),
+  // The shop's "Recommended" order: newest first. Once the owner arranges products in the admin ("Website order"),
   // placed products follow that order and products added later come first, newest first.
-  // Until then: the sheet's order.
+  // New products are added at the end of the sheet, so the last one is the newest.
   window.shopOrder = (list) => {
-    if (!list.some((p) => p.position)) return list.slice();
     const at = new Map(list.map((p, i) => [p, i]));
     return list.slice().sort((a, b) => (a.position ? 1 : 0) - (b.position ? 1 : 0) ||
       (a.position && b.position ? a.position - b.position : at.get(b) - at.get(a)));

@@ -274,7 +274,7 @@
     return designs.filter((d) => {
       if (q && ![d.name, d.id, d.category].join(" ").toLowerCase().includes(q)) return false;
       return listFilter === "all" || statusOf(d)[0] === listFilter;
-    });
+    }).reverse(); // newest first
   }
 
   function drawItems(highlight) {
@@ -415,7 +415,7 @@
 
   function stockShown() {
     const q = stockQuery.trim().toLowerCase();
-    return designs.filter((d) => !d.hidden && (!q || [d.name, d.id, d.category].join(" ").toLowerCase().includes(q)));
+    return designs.filter((d) => !d.hidden && (!q || [d.name, d.id, d.category].join(" ").toLowerCase().includes(q))).reverse(); // newest first
   }
 
   function stockSaveLabel() {
@@ -466,13 +466,10 @@
 
   /* ---------- Website order: which products the shop shows first ---------- */
   // Same rule as the website: products without a place (added later) first, newest first; then 1, 2, 3…
-  // Before any order is saved, the sheet's order.
   function webOrderIds() {
     const shown = designs.filter((d) => !d.hidden);
-    const placed = shown.some((d) => d.position);
     const at = new Map(designs.map((d, i) => [d.id, i]));
     return shown.slice().sort((a, b) => {
-      if (!placed) return at.get(a.id) - at.get(b.id);
       return (a.position ? 1 : 0) - (b.position ? 1 : 0) || (a.position && b.position ? a.position - b.position : at.get(b.id) - at.get(a.id));
     }).map((d) => d.id);
   }
